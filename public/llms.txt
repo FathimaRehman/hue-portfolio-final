@@ -1,0 +1,71 @@
+
+# Fathima Rehman A
+
+> Portfolio of Fathima Rehman A, WordPress Developer
+> and MERN Stack Developer based in Calicut, Kerala, India.
+
+## About Me
+
+I am Fathima Rehman A, a web developer specializing
+in WordPress development and MERN Stack development.
+
+My portfolio showcases my technical skills,
+professional experience and web development projects.
+
+## Technical Skills
+
+### Frontend Development
+- HTML
+- CSS
+- JavaScript
+- React
+- Angular
+
+### Backend Development
+- Node.js
+- Express.js
+- REST APIs
+
+### Database
+- MongoDB
+- MySQL
+
+### CMS and E-commerce
+- WordPress
+- Shopify
+
+## Professional Experience
+
+### PixelPro Solution
+- Position: WordPress Developer Intern
+- Duration: July 2026 - October 2026
+- Location: Calicut, Kerala
+
+### RISS Technologies
+- Position: Junior Developer
+- Duration: November 2024 - October 2025
+
+## Portfolio Projects
+
+- Artpha Technical
+- Arabian Dreamz
+- Pinakin Interiors
+- Paradise
+- Thalir Villa
+- Aura Gray
+- True Green Cargo
+- Alfayzn
+- Disaster Management System
+- AI Diet Consultant
+- E-commerce Platform
+
+## Contact Information
+
+- Email: fathimarehmana@gmail.com
+- GitHub: https://github.com/FathimaRehman
+- LinkedIn: https://www.linkedin.com/in/fathima-rehman-contactme/
+
+## Website
+
+The portfolio website showcases my profile,
+skills, experience, projects and contact information.

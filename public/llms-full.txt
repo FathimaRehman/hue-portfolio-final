@@ -1,0 +1,149 @@
+
+# Fathima Rehman A - Complete Developer Portfolio
+
+## 1. Professional Profile
+
+Name: Fathima Rehman A
+
+Role: WordPress Developer & MERN Stack Developer
+
+Location: Calicut, Kerala, India
+
+Fathima Rehman A is a web developer specializing in
+WordPress development and MERN Stack development.
+
+The portfolio showcases professional experience,
+technical skills, web development projects and contact details.
+
+## 2. Technical Skills
+
+### Frontend Development
+
+- HTML
+- CSS
+- JavaScript
+- React
+- Angular
+
+### Backend Development
+
+- Node.js
+- Express.js
+- REST APIs
+
+### Database Management
+
+- MongoDB
+- MySQL
+
+### CMS and E-commerce
+
+- WordPress
+- Shopify
+
+## 3. Professional Experience
+
+### PixelPro Solution
+
+Position: WordPress Developer Intern
+
+Duration: July 2026 - October 2026
+
+Location: Calicut, Kerala, India
+
+Responsibilities:
+- WordPress website development
+- Website customization
+- Responsive website development
+
+### RISS Technologies
+
+Position: Junior Developer
+
+Duration: November 2024 - October 2025
+
+Responsibilities:
+- Web development
+- Application development
+- Technical implementation
+
+## 4. Portfolio Projects
+
+### Artpha Technical
+Category: WordPress Development
+Website: https://artpha-tech.com/
+
+### Arabian Dreamz
+Portfolio project.
+
+### Pinakin Interiors
+Portfolio project.
+
+### Paradise
+Portfolio project.
+
+### Thalir Villa
+Portfolio project.
+
+### Aura Gray
+Portfolio project.
+
+### True Green Cargo
+Portfolio project.
+
+### Alfayzn
+Portfolio project.
+
+### Disaster Management System
+Portfolio project.
+
+### AI Diet Consultant
+Portfolio project.
+
+### E-commerce Platform
+Portfolio project.
+
+Note: Refer to the live portfolio for current project
+descriptions, images and available project links.
+
+## 5. Website Technology
+
+Frontend:
+- Next.js
+- React
+- JavaScript
+
+Backend and Data:
+- PocketBase
+
+Rendering:
+- Static Site Generation (SSG) for the public portfolio.
+
+The application includes a public portfolio and
+an administrative dashboard for project management.
+
+## 6. Contact Information
+
+Email:
+fathimarehmana@gmail.com
+
+GitHub:
+https://github.com/FathimaRehman
+
+LinkedIn:
+https://www.linkedin.com/in/fathima-rehman-contactme/
+
+## 7. Website Sections
+
+- Home
+- About
+- Skills
+- Experience
+- Projects
+- Contact
+
+## 8. Purpose
+
+This portfolio presents the developer's technical
+capabilities, professional experience and completed
+web development projects.
