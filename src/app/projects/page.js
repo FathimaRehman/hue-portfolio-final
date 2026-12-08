@@ -3,8 +3,6 @@
 
 import { useEffect, useState } from "react";
 
-const STORAGE_KEY = "fathima-portfolio-projects";
-
 const DEFAULT_PROJECTS = [
     {
         id: 1,
@@ -77,36 +75,32 @@ export default function ProjectsPage() {
     const [activeCategory, setActiveCategory] = useState("All");
 
     useEffect(() => {
-        try {
-            const savedProjects = localStorage.getItem(STORAGE_KEY);
+        let isMounted = true;
 
-            if (savedProjects) {
-                const parsedProjects = JSON.parse(savedProjects);
-                if (Array.isArray(parsedProjects)) {
-                    setProjects(parsedProjects);
+        async function fetchProjects() {
+            try {
+                const response = await fetch("/api/projects", {
+                    cache: "no-store",
+                });
+                if (!response.ok) return;
+
+                const data = await response.json();
+                if (
+                    isMounted &&
+                    Array.isArray(data.projects) &&
+                    data.projects.length > 0
+                ) {
+                    setProjects(data.projects);
                 }
+            } catch (error) {
+                console.error("Could not load projects from PocketBase:", error);
             }
-        } catch (error) {
-            console.error("Could not load saved projects:", error);
         }
 
-        const handleStorageChange = (event) => {
-            if (event.key === STORAGE_KEY && event.newValue) {
-                try {
-                    const updatedProjects = JSON.parse(event.newValue);
-                    if (Array.isArray(updatedProjects)) {
-                        setProjects(updatedProjects);
-                    }
-                } catch (error) {
-                    console.error("Could not update projects:", error);
-                }
-            }
-        };
-
-        window.addEventListener("storage", handleStorageChange);
+        fetchProjects();
 
         return () => {
-            window.removeEventListener("storage", handleStorageChange);
+            isMounted = false;
         };
     }, []);
 

@@ -1,0 +1,112 @@
+[
+  {
+    "name": "projects",
+    "type": "base",
+    "system": false,
+    "listRule": "",
+    "viewRule": "",
+    "createRule": null,
+    "updateRule": null,
+    "deleteRule": null,
+    "fields": [
+      {
+        "name": "title",
+        "type": "text",
+        "required": true,
+        "presentable": true
+      },
+      {
+        "name": "category",
+        "type": "text",
+        "required": true
+      },
+      {
+        "name": "description",
+        "type": "text",
+        "required": false
+      },
+      {
+        "name": "url",
+        "type": "text",
+        "required": false
+      },
+      {
+        "name": "number",
+        "type": "text",
+        "required": false
+      },
+      {
+        "name": "symbol",
+        "type": "text",
+        "required": false
+      },
+      {
+        "name": "color",
+        "type": "text",
+        "required": false
+      },
+      {
+        "name": "created",
+        "type": "autodate",
+        "onCreate": true,
+        "onUpdate": false
+      },
+      {
+        "name": "updated",
+        "type": "autodate",
+        "onCreate": true,
+        "onUpdate": true
+      }
+    ]
+  },
+  {
+    "name": "bookings",
+    "type": "base",
+    "system": false,
+    "listRule": null,
+    "viewRule": null,
+    "createRule": "",
+    "updateRule": null,
+    "deleteRule": null,
+    "fields": [
+      {
+        "name": "fullName",
+        "type": "text",
+        "required": true,
+        "presentable": true
+      },
+      {
+        "name": "email",
+        "type": "email",
+        "required": true
+      },
+      {
+        "name": "dateTime",
+        "type": "text",
+        "required": true
+      },
+      {
+        "name": "agenda",
+        "type": "text",
+        "required": true
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "required": false
+      },
+      {
+        "name": "created",
+        "type": "autodate",
+        "onCreate": true,
+        "onUpdate": false
+      },
+      {
+        "name": "updated",
+        "type": "autodate",
+        "onCreate": true,
+        "onUpdate": true
+      }
+    ]
+  }
+]

@@ -1,28 +1,53 @@
-
-import { NextResponse } from "next/server";
-import connectDB from "@/lib/mongodb";
+import { NextResponse, connection } from "next/server";
+import {
+  POCKETBASE_URL,
+  PROJECTS_COLLECTION,
+  BOOKINGS_COLLECTION,
+  createPocketBase,
+  getPocketBaseError,
+} from "@/lib/pocketbase";
 
 export async function GET() {
+  await connection();
+
+  try {
+    const pb = createPocketBase();
+    const health = await pb.health.check();
+
+    let projectsReady = true;
     try {
-        await connectDB();
-
-        return NextResponse.json(
-            {
-                success: true,
-                message: "MongoDB connected successfully!",
-            },
-            { status: 200 }
-        );
-    } catch (error) {
-        console.error("DATABASE ERROR:", error);
-
-        return NextResponse.json(
-            {
-                success: false,
-                message: "Unable to connect to MongoDB.",
-                error: error.message,
-            },
-            { status: 500 }
-        );
+      await pb.collection(PROJECTS_COLLECTION).getList(1, 1);
+    } catch {
+      projectsReady = false;
     }
+
+    return NextResponse.json(
+      {
+        success: true,
+        message: "PocketBase connected successfully!",
+        url: POCKETBASE_URL,
+        health,
+        collections: {
+          [PROJECTS_COLLECTION]: projectsReady,
+          [BOOKINGS_COLLECTION]: "requires admin or create-only rule",
+        },
+      },
+      { status: 200 }
+    );
+  } catch (error) {
+    console.error("POCKETBASE CONNECTION ERROR:", error);
+    const { status, message } = getPocketBaseError(
+      error,
+      "Unable to connect to PocketBase."
+    );
+
+    return NextResponse.json(
+      {
+        success: false,
+        message,
+        url: POCKETBASE_URL,
+      },
+      { status }
+    );
+  }
 }

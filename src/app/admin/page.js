@@ -1,34 +1,8 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-
-const STORAGE_KEY = "fathima-portfolio-projects";
-
-const INITIAL_PROJECTS = [
-    {
-        id: 1,
-        title: "Artpha Technical",
-        category: "WordPress Development",
-        description: "A professional business website with responsive layouts and service pages.",
-        url: "https://artpha-tech.com/",
-    },
-    {
-        id: 2,
-        title: "Arabian Dreamz",
-        category: "WordPress Development",
-        description: "A travel website showcasing tour packages and travel services.",
-        url: "#",
-    },
-    {
-        id: 3,
-        title: "Disaster Management System",
-        category: "MERN Stack",
-        description: "A web application for managing disaster-related information and user reports.",
-        url: "#",
-    },
-];
 
 const EMPTY_FORM = {
     title: "",
@@ -38,82 +12,183 @@ const EMPTY_FORM = {
 };
 
 export default function AdminPage() {
-    // Login state
+    // Authentication
+    const [checkingSession, setCheckingSession] = useState(true);
     const [isLoggedIn, setIsLoggedIn] = useState(false);
+    const [adminEmail, setAdminEmail] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
+    const [loginLoading, setLoginLoading] = useState(false);
     const [loginError, setLoginError] = useState("");
 
-    // Dashboard state
-    const [projects, setProjects] = useState(INITIAL_PROJECTS);
-    const [isLoaded, setIsLoaded] = useState(false);
+    // Dashboard
+    const [activeTab, setActiveTab] = useState("projects");
+    const [projects, setProjects] = useState([]);
+    const [bookings, setBookings] = useState([]);
+    const [loadingData, setLoadingData] = useState(false);
+    const [savingProject, setSavingProject] = useState(false);
     const [search, setSearch] = useState("");
+
+    // Project form
     const [form, setForm] = useState(EMPTY_FORM);
     const [editingId, setEditingId] = useState(null);
+    const [imageFile, setImageFile] = useState(null);
+    const [imagePreview, setImagePreview] = useState("");
+
+    // Messages
     const [message, setMessage] = useState("");
+    const [errorMessage, setErrorMessage] = useState("");
 
-    // Load saved projects from browser storage
-    useEffect(() => {
+    // Load dashboard information
+    const loadDashboardData = useCallback(async () => {
+        setLoadingData(true);
+        setErrorMessage("");
+
         try {
-            const savedProjects = localStorage.getItem(STORAGE_KEY);
+            const [projectsRes, bookingsRes] = await Promise.all([
+                fetch("/api/projects", { cache: "no-store" }),
+                fetch("/api/booking", { cache: "no-store" }),
+            ]);
 
-            if (savedProjects !== null) {
-                const parsedProjects = JSON.parse(savedProjects);
+            const projectsData = await projectsRes.json();
 
-                if (Array.isArray(parsedProjects)) {
-                    setProjects(parsedProjects);
+            if (projectsRes.ok && Array.isArray(projectsData.projects)) {
+                setProjects(projectsData.projects);
+            } else {
+                setErrorMessage(
+                    projectsData.message || "Unable to load projects."
+                );
+            }
+
+            if (bookingsRes.ok) {
+                const bookingsData = await bookingsRes.json();
+
+                if (Array.isArray(bookingsData.bookings)) {
+                    setBookings(bookingsData.bookings);
                 }
             }
         } catch (error) {
-            console.error("Could not load projects:", error);
+            console.error("Dashboard load error:", error);
+            setErrorMessage("Unable to connect to PocketBase.");
+        } finally {
+            setLoadingData(false);
         }
-
-        setIsLoaded(true);
     }, []);
 
-    // Save projects whenever they change
+    // Check existing admin session
     useEffect(() => {
-        if (!isLoaded) return;
+        let isMounted = true;
 
-        try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
-        } catch (error) {
-            console.error("Could not save projects:", error);
-            setMessage("Unable to save projects in this browser.");
+        async function checkSession() {
+            try {
+                const response = await fetch("/api/admin/session", {
+                    cache: "no-store",
+                });
+
+                const data = await response.json();
+
+                if (isMounted && data.authenticated) {
+                    setIsLoggedIn(true);
+                    setAdminEmail(data.admin?.email || "");
+                    await loadDashboardData();
+                }
+            } catch (error) {
+                console.error("Session check error:", error);
+            } finally {
+                if (isMounted) {
+                    setCheckingSession(false);
+                }
+            }
         }
-    }, [projects, isLoaded]);
 
-    // Login handler
-    const handleLogin = (event) => {
+        checkSession();
+
+        return () => {
+            isMounted = false;
+        };
+    }, [loadDashboardData]);
+
+    // Login
+    const handleLogin = async (event) => {
         event.preventDefault();
 
-        const correctEmail = "admin@fathima.com";
-        const correctPassword = "Portfolio@123";
+        if (loginLoading) return;
 
-        if (
-            email.trim().toLowerCase() === correctEmail &&
-            password === correctPassword
-        ) {
-            setLoginError("");
+        setLoginLoading(true);
+        setLoginError("");
+
+        try {
+            const response = await fetch("/api/admin/login", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                    email: email.trim(),
+                    password,
+                }),
+            });
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                setLoginError(
+                    data.message || "Incorrect email or password."
+                );
+                return;
+            }
+
             setIsLoggedIn(true);
+            setAdminEmail(data.admin?.email || email.trim());
             setPassword("");
-        } else {
-            setLoginError("Incorrect email or password. Please try again.");
+
+            await loadDashboardData();
+        } catch (error) {
+            console.error("Login error:", error);
+            setLoginError("Unable to reach the server.");
+        } finally {
+            setLoginLoading(false);
         }
     };
 
-    // Logout handler
-    const handleLogout = () => {
+    // Reset project form
+    const resetProjectForm = () => {
+        setForm(EMPTY_FORM);
+        setImageFile(null);
+        setImagePreview("");
+        setEditingId(null);
+
+        const fileInput = document.getElementById("project-image");
+
+        if (fileInput) {
+            fileInput.value = "";
+        }
+    };
+
+    // Logout
+    const handleLogout = async () => {
+        try {
+            await fetch("/api/admin/logout", {
+                method: "POST",
+            });
+        } catch (error) {
+            console.error("Logout error:", error);
+        }
+
         setIsLoggedIn(false);
+        setAdminEmail("");
         setEmail("");
         setPassword("");
         setLoginError("");
+        setProjects([]);
+        setBookings([]);
         setSearch("");
-        setForm(EMPTY_FORM);
-        setEditingId(null);
+        resetProjectForm();
+        setMessage("");
+        setErrorMessage("");
     };
 
-    // Update form fields
+    // Update text inputs
     const handleInputChange = (event) => {
         const { name, value } = event.target;
 
@@ -123,41 +198,117 @@ export default function AdminPage() {
         }));
     };
 
-    // Add or update a project
-    const handleSaveProject = (event) => {
-        event.preventDefault();
+    // Select image and create preview
+    const handleImageChange = (event) => {
+        const file = event.target.files?.[0];
 
-        if (!form.title.trim() || !form.category.trim()) {
-            setMessage("Please enter the project title and category.");
+        if (!file) return;
+
+        const allowedTypes = [
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+        ];
+
+        if (!allowedTypes.includes(file.type)) {
+            setErrorMessage("Please select a JPG, PNG, or WEBP image.");
+            event.target.value = "";
             return;
         }
 
-        if (editingId !== null) {
-            setProjects((previousProjects) =>
-                previousProjects.map((project) =>
-                    project.id === editingId
-                        ? { ...project, ...form }
-                        : project
-                )
-            );
-
-            setMessage("Project updated successfully.");
-        } else {
-            const newProject = {
-                id: Date.now(),
-                ...form,
-            };
-
-            setProjects((previousProjects) => [
-                newProject,
-                ...previousProjects,
-            ]);
-
-            setMessage("Project added successfully.");
+        if (file.size > 5 * 1024 * 1024) {
+            setErrorMessage("Image size must be less than 5 MB.");
+            event.target.value = "";
+            return;
         }
 
-        setForm(EMPTY_FORM);
-        setEditingId(null);
+        setErrorMessage("");
+        setMessage("");
+        setImageFile(file);
+        setImagePreview(URL.createObjectURL(file));
+    };
+
+    // Add or update project
+    const handleSaveProject = async (event) => {
+        event.preventDefault();
+
+        if (savingProject) return;
+
+        if (!form.title.trim() || !form.category.trim()) {
+            setErrorMessage("Please enter the project title and category.");
+            return;
+        }
+
+        if (!editingId && !imageFile) {
+            setErrorMessage("Please select a project image.");
+            return;
+        }
+
+        setSavingProject(true);
+        setMessage("");
+        setErrorMessage("");
+
+        try {
+            const isEditing = editingId !== null;
+
+            const endpoint = isEditing
+                ? `/api/projects/${editingId}`
+                : "/api/projects";
+
+            // FormData is required for file uploads
+            const formData = new FormData();
+
+            formData.append("title", form.title.trim());
+            formData.append("category", form.category.trim());
+            formData.append("description", form.description.trim());
+            formData.append("url", form.url.trim());
+
+            if (imageFile) {
+                formData.append("image", imageFile);
+            }
+
+            const response = await fetch(endpoint, {
+                method: isEditing ? "PATCH" : "POST",
+                body: formData,
+            });
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                if (response.status === 401) {
+                    setIsLoggedIn(false);
+                }
+
+                setErrorMessage(data.message || "Could not save project.");
+                return;
+            }
+
+            if (isEditing) {
+                setProjects((previousProjects) =>
+                    previousProjects.map((project) =>
+                        project.id === editingId
+                            ? data.project
+                            : project
+                    )
+                );
+
+                setMessage("Project updated successfully.");
+            } else {
+                setProjects((previousProjects) => [
+                    data.project,
+                    ...previousProjects,
+                ]);
+
+                setMessage("Project added successfully.");
+            }
+
+            resetProjectForm();
+        } catch (error) {
+            console.error("Save project error:", error);
+            setErrorMessage("Unable to save project to PocketBase.");
+        } finally {
+            setSavingProject(false);
+        }
     };
 
     // Edit project
@@ -170,7 +321,16 @@ export default function AdminPage() {
         });
 
         setEditingId(project.id);
+        setImageFile(null);
+        setImagePreview(project.imageUrl || "");
         setMessage("");
+        setErrorMessage("");
+
+        const fileInput = document.getElementById("project-image");
+
+        if (fileInput) {
+            fileInput.value = "";
+        }
 
         window.scrollTo({
             top: 0,
@@ -179,30 +339,52 @@ export default function AdminPage() {
     };
 
     // Delete project
-    const handleDelete = (id) => {
+    const handleDelete = async (id) => {
         const confirmed = window.confirm(
             "Are you sure you want to delete this project?"
         );
 
         if (!confirmed) return;
 
-        setProjects((previousProjects) =>
-            previousProjects.filter((project) => project.id !== id)
-        );
+        setMessage("");
+        setErrorMessage("");
 
-        if (editingId === id) {
-            setForm(EMPTY_FORM);
-            setEditingId(null);
+        try {
+            const response = await fetch(`/api/projects/${id}`, {
+                method: "DELETE",
+            });
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                if (response.status === 401) {
+                    setIsLoggedIn(false);
+                }
+
+                setErrorMessage(data.message || "Unable to delete project.");
+                return;
+            }
+
+            setProjects((previousProjects) =>
+                previousProjects.filter((project) => project.id !== id)
+            );
+
+            if (editingId === id) {
+                resetProjectForm();
+            }
+
+            setMessage("Project deleted successfully.");
+        } catch (error) {
+            console.error("Delete error:", error);
+            setErrorMessage("Unable to delete project.");
         }
-
-        setMessage("Project deleted successfully.");
     };
 
     // Cancel editing
     const handleCancelEdit = () => {
-        setForm(EMPTY_FORM);
-        setEditingId(null);
+        resetProjectForm();
         setMessage("");
+        setErrorMessage("");
     };
 
     // Search projects
@@ -216,7 +398,20 @@ export default function AdminPage() {
         );
     });
 
-    // LOGIN SCREEN
+    // Session loading
+    if (checkingSession) {
+        return (
+            <main style={styles.loginPage}>
+                <div style={styles.loginCard}>
+                    <div style={styles.logo}>FR.</div>
+                    <p style={styles.eyebrow}>POCKETBASE ADMIN</p>
+                    <h1 style={styles.loginTitle}>Checking session...</h1>
+                </div>
+            </main>
+        );
+    }
+
+    // Login screen
     if (!isLoggedIn) {
         return (
             <main style={styles.loginPage}>
@@ -227,10 +422,12 @@ export default function AdminPage() {
 
                     <div style={styles.logo}>FR.</div>
 
-                    <p style={styles.eyebrow}>ADMINISTRATION</p>
+                    <p style={styles.eyebrow}>POCKETBASE ADMINISTRATION</p>
                     <h1 style={styles.loginTitle}>Welcome back</h1>
+
                     <p style={styles.loginSubtitle}>
-                        Sign in to manage your portfolio projects.
+                        Sign in with your PocketBase superuser account to
+                        manage projects and bookings.
                     </p>
 
                     <form onSubmit={handleLogin} style={styles.loginForm}>
@@ -243,7 +440,7 @@ export default function AdminPage() {
                             type="email"
                             value={email}
                             onChange={(event) => setEmail(event.target.value)}
-                            placeholder="Enter your email"
+                            placeholder="Enter your PocketBase superuser email"
                             autoComplete="username"
                             required
                             style={styles.input}
@@ -270,20 +467,26 @@ export default function AdminPage() {
                             </p>
                         )}
 
-                        <button type="submit" style={styles.primaryButton}>
-                            Login to Dashboard →
+                        <button
+                            type="submit"
+                            style={styles.primaryButton}
+                            disabled={loginLoading}
+                        >
+                            {loginLoading
+                                ? "Signing in..."
+                                : "Login to Dashboard →"}
                         </button>
                     </form>
 
                     <p style={styles.loginFooter}>
-                        Portfolio Admin Panel
+                        Powered by PocketBase
                     </p>
                 </div>
             </main>
         );
     }
 
-    // DASHBOARD SCREEN
+    // Dashboard
     return (
         <main style={styles.dashboardPage}>
             <aside style={styles.sidebar}>
@@ -293,9 +496,29 @@ export default function AdminPage() {
 
                 <p style={styles.sidebarLabel}>MENU</p>
 
-                <div style={styles.activeMenu}>
-                    <span>▦</span> Dashboard
-                </div>
+                <button
+                    type="button"
+                    onClick={() => setActiveTab("projects")}
+                    style={
+                        activeTab === "projects"
+                            ? styles.activeMenuButton
+                            : styles.sidebarButtonLink
+                    }
+                >
+                    <span>▦</span> Projects
+                </button>
+
+                <button
+                    type="button"
+                    onClick={() => setActiveTab("bookings")}
+                    style={
+                        activeTab === "bookings"
+                            ? styles.activeMenuButton
+                            : styles.sidebarButtonLink
+                    }
+                >
+                    <span>◷</span> Bookings ({bookings.length})
+                </button>
 
                 <Link href="/projects" style={styles.sidebarLink}>
                     <span>▣</span> View Projects
@@ -303,9 +526,15 @@ export default function AdminPage() {
 
                 <div style={styles.sidebarBottom}>
                     <p style={styles.adminName}>Fathima Rehman</p>
-                    <p style={styles.adminRole}>Administrator</p>
 
-                    <button onClick={handleLogout} style={styles.logoutButton}>
+                    <p style={styles.adminRole}>
+                        {adminEmail || "PocketBase Superuser"}
+                    </p>
+
+                    <button
+                        onClick={handleLogout}
+                        style={styles.logoutButton}
+                    >
                         ↪ Logout
                     </button>
                 </div>
@@ -314,191 +543,382 @@ export default function AdminPage() {
             <section style={styles.mainContent}>
                 <header style={styles.topbar}>
                     <div>
-                        <p style={styles.eyebrow}>OVERVIEW</p>
-                        <h1 style={styles.dashboardTitle}>Admin Dashboard</h1>
+                        <p style={styles.eyebrow}>POCKETBASE OVERVIEW</p>
+                        <h1 style={styles.dashboardTitle}>
+                            Admin Dashboard
+                        </h1>
                     </div>
 
-                    <Link href="/" style={styles.viewSiteButton}>
-                        View Website ↗
-                    </Link>
+                    <div style={styles.topbarActions}>
+                        <button
+                            type="button"
+                            onClick={loadDashboardData}
+                            style={styles.refreshButton}
+                            disabled={loadingData}
+                        >
+                            {loadingData ? "Refreshing..." : "↻ Refresh"}
+                        </button>
+
+                        <Link href="/" style={styles.viewSiteButton}>
+                            View Website ↗
+                        </Link>
+                    </div>
                 </header>
+
+                {errorMessage && (
+                    <p role="alert" style={styles.bannerError}>
+                        {errorMessage}
+                    </p>
+                )}
 
                 <section style={styles.statsGrid}>
                     <div style={styles.statCard}>
                         <p style={styles.statLabel}>TOTAL PROJECTS</p>
                         <h2 style={styles.statNumber}>{projects.length}</h2>
-                        <p style={styles.statDescription}>Projects in your portfolio</p>
+                        <p style={styles.statDescription}>
+                            Stored in PocketBase
+                        </p>
                     </div>
 
                     <div style={styles.statCard}>
                         <p style={styles.statLabel}>SEARCH RESULTS</p>
-                        <h2 style={styles.statNumber}>{filteredProjects.length}</h2>
-                        <p style={styles.statDescription}>Projects matching your search</p>
+                        <h2 style={styles.statNumber}>
+                            {filteredProjects.length}
+                        </h2>
+                        <p style={styles.statDescription}>
+                            Projects matching your search
+                        </p>
+                    </div>
+
+                    <div style={styles.statCard}>
+                        <p style={styles.statLabel}>MEETING BOOKINGS</p>
+                        <h2 style={styles.statNumber}>{bookings.length}</h2>
+                        <p style={styles.statDescription}>
+                            Saved booking requests
+                        </p>
                     </div>
                 </section>
 
-                <section style={styles.contentGrid}>
-                    <div style={styles.panel}>
-                        <div style={styles.panelHeader}>
-                            <div>
+                {activeTab === "projects" ? (
+                    <section style={styles.contentGrid}>
+                        {/* Project form */}
+                        <div style={styles.panel}>
+                            <div style={styles.panelHeader}>
                                 <p style={styles.eyebrow}>
-                                    {editingId !== null ? "EDIT PROJECT" : "NEW PROJECT"}
+                                    {editingId ? "EDIT PROJECT" : "NEW PROJECT"}
                                 </p>
 
                                 <h2 style={styles.panelTitle}>
-                                    {editingId !== null ? "Update project" : "Add a project"}
+                                    {editingId
+                                        ? "Update project"
+                                        : "Add a project"}
                                 </h2>
                             </div>
+
+                            <form
+                                onSubmit={handleSaveProject}
+                                style={styles.projectForm}
+                            >
+                                <label style={styles.label} htmlFor="project-title">
+                                    Project title *
+                                </label>
+
+                                <input
+                                    id="project-title"
+                                    name="title"
+                                    value={form.title}
+                                    onChange={handleInputChange}
+                                    placeholder="Enter project name"
+                                    required
+                                    style={styles.input}
+                                />
+
+                                <label
+                                    style={styles.label}
+                                    htmlFor="project-category"
+                                >
+                                    Category *
+                                </label>
+
+                                <input
+                                    id="project-category"
+                                    name="category"
+                                    value={form.category}
+                                    onChange={handleInputChange}
+                                    placeholder="e.g. WordPress Development"
+                                    required
+                                    style={styles.input}
+                                />
+
+                                <label
+                                    style={styles.label}
+                                    htmlFor="project-description"
+                                >
+                                    Description
+                                </label>
+
+                                <textarea
+                                    id="project-description"
+                                    name="description"
+                                    value={form.description}
+                                    onChange={handleInputChange}
+                                    placeholder="Describe your project"
+                                    rows={4}
+                                    style={styles.textarea}
+                                />
+
+                                <label style={styles.label} htmlFor="project-url">
+                                    Project URL
+                                </label>
+
+                                <input
+                                    id="project-url"
+                                    name="url"
+                                    type="text"
+                                    value={form.url}
+                                    onChange={handleInputChange}
+                                    placeholder="https://example.com"
+                                    style={styles.input}
+                                />
+
+                                {/* Image upload */}
+                                <label
+                                    style={styles.label}
+                                    htmlFor="project-image"
+                                >
+                                    Project Image *
+                                </label>
+
+                                <input
+                                    id="project-image"
+                                    type="file"
+                                    accept="image/jpeg,image/png,image/webp"
+                                    onChange={handleImageChange}
+                                    style={styles.fileInput}
+                                />
+
+                                <p style={styles.imageHelp}>
+                                    JPG, PNG or WEBP. Maximum size: 5 MB.
+                                    {editingId
+                                        ? " Leave empty to keep the current image."
+                                        : ""}
+                                </p>
+
+                                {/* Image preview */}
+                                {imagePreview && (
+                                    <div style={styles.previewContainer}>
+                                        <img
+                                            src={imagePreview}
+                                            alt="Project preview"
+                                            style={styles.previewImage}
+                                        />
+
+                                        <button
+                                            type="button"
+                                            style={styles.removeImageButton}
+                                            onClick={() => {
+                                                setImageFile(null);
+                                                setImagePreview(
+                                                    editingId
+                                                        ? projects.find(
+                                                            (project) =>
+                                                                project.id === editingId
+                                                        )?.imageUrl || ""
+                                                        : ""
+                                                );
+
+                                                const input =
+                                                    document.getElementById(
+                                                        "project-image"
+                                                    );
+
+                                                if (input) input.value = "";
+                                            }}
+                                        >
+                                            Remove selected image
+                                        </button>
+                                    </div>
+                                )}
+
+                                <button
+                                    type="submit"
+                                    style={styles.primaryButton}
+                                    disabled={savingProject}
+                                >
+                                    {savingProject
+                                        ? "Saving..."
+                                        : editingId
+                                            ? "Save Changes"
+                                            : "+ Add Project"}
+                                </button>
+
+                                {editingId && (
+                                    <button
+                                        type="button"
+                                        onClick={handleCancelEdit}
+                                        style={styles.cancelButton}
+                                    >
+                                        Cancel Editing
+                                    </button>
+                                )}
+
+                                {message && (
+                                    <p role="status" style={styles.successMessage}>
+                                        {message}
+                                    </p>
+                                )}
+                            </form>
                         </div>
 
-                        <form onSubmit={handleSaveProject} style={styles.projectForm}>
-                            <label style={styles.label} htmlFor="project-title">
-                                Project title *
-                            </label>
-
-                            <input
-                                id="project-title"
-                                name="title"
-                                value={form.title}
-                                onChange={handleInputChange}
-                                placeholder="Enter project name"
-                                required
-                                style={styles.input}
-                            />
-
-                            <label style={styles.label} htmlFor="project-category">
-                                Category *
-                            </label>
-
-                            <input
-                                id="project-category"
-                                name="category"
-                                value={form.category}
-                                onChange={handleInputChange}
-                                placeholder="e.g. WordPress Development"
-                                required
-                                style={styles.input}
-                            />
-
-                            <label style={styles.label} htmlFor="project-description">
-                                Description
-                            </label>
-
-                            <textarea
-                                id="project-description"
-                                name="description"
-                                value={form.description}
-                                onChange={handleInputChange}
-                                placeholder="Describe your project"
-                                rows={4}
-                                style={styles.textarea}
-                            />
-
-                            <label style={styles.label} htmlFor="project-url">
-                                Project URL
-                            </label>
-
-                            <input
-                                id="project-url"
-                                name="url"
-                                type="url"
-                                value={form.url}
-                                onChange={handleInputChange}
-                                placeholder="https://example.com"
-                                style={styles.input}
-                            />
-
-                            <button type="submit" style={styles.primaryButton}>
-                                {editingId !== null ? "Save Changes" : "+ Add Project"}
-                            </button>
-
-                            {editingId !== null && (
-                                <button
-                                    type="button"
-                                    onClick={handleCancelEdit}
-                                    style={styles.cancelButton}
-                                >
-                                    Cancel Editing
-                                </button>
-                            )}
-
-                            {message && (
-                                <p role="status" style={styles.successMessage}>
-                                    {message}
+                        {/* Project list */}
+                        <div style={styles.panel}>
+                            <div style={styles.panelHeader}>
+                                <p style={styles.eyebrow}>
+                                    PORTFOLIO CONTENT
                                 </p>
-                            )}
-                        </form>
-                    </div>
 
-                    <div style={styles.panel}>
-                        <div style={styles.panelHeader}>
-                            <div>
-                                <p style={styles.eyebrow}>PORTFOLIO CONTENT</p>
-                                <h2 style={styles.panelTitle}>Manage Projects</h2>
+                                <h2 style={styles.panelTitle}>
+                                    Manage Projects
+                                </h2>
+                            </div>
+
+                            <input
+                                type="search"
+                                value={search}
+                                onChange={(event) => setSearch(event.target.value)}
+                                placeholder="Search projects..."
+                                style={styles.searchInput}
+                            />
+
+                            <div style={styles.projectList}>
+                                {loadingData ? (
+                                    <div style={styles.emptyState}>
+                                        Loading projects from PocketBase...
+                                    </div>
+                                ) : filteredProjects.length === 0 ? (
+                                    <div style={styles.emptyState}>
+                                        <p>No projects found.</p>
+                                        <span>
+                                            Add your first project using the form.
+                                        </span>
+                                    </div>
+                                ) : (
+                                    filteredProjects.map((project) => (
+                                        <article
+                                            key={project.id}
+                                            style={styles.projectCard}
+                                        >
+                                            {project.imageUrl && (
+                                                <img
+                                                    src={project.imageUrl}
+                                                    alt={project.title}
+                                                    style={styles.projectImage}
+                                                />
+                                            )}
+
+                                            <div style={styles.projectInfo}>
+                                                <h3 style={styles.projectTitle}>
+                                                    {project.title}
+                                                </h3>
+
+                                                <span style={styles.categoryTag}>
+                                                    {project.category}
+                                                </span>
+
+                                                <p style={styles.projectDescription}>
+                                                    {project.description}
+                                                </p>
+
+                                                {project.url &&
+                                                    project.url !== "#" && (
+                                                        <a
+                                                            href={project.url}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            style={styles.projectUrl}
+                                                        >
+                                                            Visit project ↗
+                                                        </a>
+                                                    )}
+                                            </div>
+
+                                            <div style={styles.actionButtons}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleEdit(project)}
+                                                    style={styles.editButton}
+                                                >
+                                                    Edit
+                                                </button>
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        handleDelete(project.id)
+                                                    }
+                                                    style={styles.deleteButton}
+                                                >
+                                                    Delete
+                                                </button>
+                                            </div>
+                                        </article>
+                                    ))
+                                )}
                             </div>
                         </div>
+                    </section>
+                ) : (
+                    /* Bookings */
+                    <section style={styles.panel}>
+                        <div style={styles.panelHeader}>
+                            <p style={styles.eyebrow}>MEETING REQUESTS</p>
 
-                        <input
-                            type="search"
-                            value={search}
-                            onChange={(event) => setSearch(event.target.value)}
-                            placeholder="Search projects..."
-                            style={styles.searchInput}
-                        />
+                            <h2 style={styles.panelTitle}>
+                                Bookings from PocketBase
+                            </h2>
+                        </div>
 
                         <div style={styles.projectList}>
-                            {filteredProjects.length === 0 ? (
+                            {loadingData ? (
                                 <div style={styles.emptyState}>
-                                    <p>No projects found.</p>
-                                    <span>Try another search or add a new project.</span>
+                                    Loading bookings...
+                                </div>
+                            ) : bookings.length === 0 ? (
+                                <div style={styles.emptyState}>
+                                    No meeting bookings yet.
                                 </div>
                             ) : (
-                                filteredProjects.map((project) => (
-                                    <article key={project.id} style={styles.projectCard}>
+                                bookings.map((booking) => (
+                                    <article
+                                        key={booking.id}
+                                        style={styles.projectCard}
+                                    >
                                         <div style={styles.projectInfo}>
-                                            <h3 style={styles.projectTitle}>{project.title}</h3>
+                                            <h3 style={styles.projectTitle}>
+                                                {booking.fullName}
+                                            </h3>
+
                                             <span style={styles.categoryTag}>
-                                                {project.category}
+                                                {booking.email}
                                             </span>
+
                                             <p style={styles.projectDescription}>
-                                                {project.description}
+                                                Requested:{" "}
+                                                {new Date(
+                                                    booking.dateTime
+                                                ).toLocaleString()}
                                             </p>
 
-                                            {project.url && project.url !== "#" && (
-                                                <a
-                                                    href={project.url}
-                                                    target="_blank"
-                                                    rel="noreferrer"
-                                                    style={styles.projectUrl}
-                                                >
-                                                    Visit project ↗
-                                                </a>
-                                            )}
-                                        </div>
-
-                                        <div style={styles.actionButtons}>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleEdit(project)}
-                                                style={styles.editButton}
-                                            >
-                                                Edit
-                                            </button>
-
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDelete(project.id)}
-                                                style={styles.deleteButton}
-                                            >
-                                                Delete
-                                            </button>
+                                            <p style={styles.projectDescription}>
+                                                {booking.agenda}
+                                            </p>
                                         </div>
                                     </article>
                                 ))
                             )}
                         </div>
-                    </div>
-                </section>
+                    </section>
+                )}
             </section>
         </main>
     );
@@ -591,6 +1011,46 @@ const styles = {
         resize: "vertical",
         fontFamily: "Arial, sans-serif",
     },
+    fileInput: {
+        width: "100%",
+        boxSizing: "border-box",
+        padding: "12px",
+        borderRadius: "9px",
+        border: "1px dashed #62458a",
+        background: "#0e0c18",
+        color: "#d7d1e5",
+        fontSize: "13px",
+    },
+    imageHelp: {
+        color: "#918aa3",
+        fontSize: "11px",
+        lineHeight: 1.5,
+        margin: "0",
+    },
+    previewContainer: {
+        marginTop: "8px",
+        padding: "10px",
+        background: "#100e19",
+        border: "1px solid #39334b",
+        borderRadius: "10px",
+    },
+    previewImage: {
+        width: "100%",
+        height: "190px",
+        objectFit: "cover",
+        borderRadius: "8px",
+        display: "block",
+    },
+    removeImageButton: {
+        marginTop: "10px",
+        padding: "8px 12px",
+        color: "#ff9ba9",
+        background: "transparent",
+        border: "1px solid #693447",
+        borderRadius: "7px",
+        cursor: "pointer",
+        fontSize: "12px",
+    },
     primaryButton: {
         width: "100%",
         padding: "15px",
@@ -607,6 +1067,15 @@ const styles = {
         color: "#ff8585",
         fontSize: "13px",
         margin: "3px 0",
+    },
+    bannerError: {
+        color: "#ff9ba9",
+        background: "#321b27",
+        border: "1px solid #693447",
+        borderRadius: "10px",
+        padding: "12px 16px",
+        fontSize: "13px",
+        marginBottom: "20px",
     },
     loginFooter: {
         color: "#777087",
@@ -645,13 +1114,27 @@ const styles = {
         fontWeight: "bold",
         marginBottom: "15px",
     },
-    activeMenu: {
+    activeMenuButton: {
         background: "#302044",
         color: "#c4a5fd",
         padding: "14px",
         borderRadius: "9px",
         fontSize: "14px",
         marginBottom: "10px",
+        border: "none",
+        textAlign: "left",
+        cursor: "pointer",
+    },
+    sidebarButtonLink: {
+        background: "transparent",
+        color: "#aaa3bd",
+        padding: "14px",
+        borderRadius: "9px",
+        fontSize: "14px",
+        marginBottom: "10px",
+        border: "none",
+        textAlign: "left",
+        cursor: "pointer",
     },
     sidebarLink: {
         color: "#aaa3bd",
@@ -673,6 +1156,7 @@ const styles = {
         color: "#918aa3",
         fontSize: "12px",
         margin: "0 0 20px",
+        wordBreak: "break-word",
     },
     logoutButton: {
         width: "100%",
@@ -695,6 +1179,20 @@ const styles = {
         justifyContent: "space-between",
         gap: "20px",
         marginBottom: "30px",
+    },
+    topbarActions: {
+        display: "flex",
+        alignItems: "center",
+        gap: "10px",
+    },
+    refreshButton: {
+        color: "#d8c4ff",
+        background: "#1c172b",
+        border: "1px solid #39334b",
+        padding: "12px 14px",
+        borderRadius: "8px",
+        fontSize: "13px",
+        cursor: "pointer",
     },
     dashboardTitle: {
         fontSize: "29px",
@@ -792,6 +1290,14 @@ const styles = {
         border: "1px solid #302942",
         borderRadius: "10px",
         padding: "16px",
+    },
+    projectImage: {
+        width: "100%",
+        height: "180px",
+        objectFit: "cover",
+        borderRadius: "8px",
+        marginBottom: "14px",
+        display: "block",
     },
     projectInfo: {
         minWidth: 0,
